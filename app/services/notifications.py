@@ -5,15 +5,18 @@ import resend
 from app.core.config import settings
 
 
-def send_email_notification(to_email: str, subject: str, html_content: str) -> None:
-    """Send an email via Resend, or log to console if the API key is not set."""
+def send_email_notification(to_email: str, subject: str, html_content: str) -> bool:
+    """Send an email via Resend, or log to console if the API key is not set.
+
+    Returns True if the message was accepted (or mocked), False if delivery failed.
+    """
     if not settings.RESEND_API_KEY:
         print("\n=== MOCK EMAIL NOTIFICATION ===")
         print(f"To: {to_email}")
         print(f"Subject: {subject}")
         print(f"Body:\n{html_content}")
         print("===============================\n")
-        return
+        return True
 
     try:
         resend.api_key = settings.RESEND_API_KEY
@@ -24,8 +27,10 @@ def send_email_notification(to_email: str, subject: str, html_content: str) -> N
             "html": html_content,
         })
         print(f"Email successfully sent to {to_email}")
+        return True
     except Exception as e:
         print(f"Failed to send email to {to_email}: {e}")
+        return False
 
 
 def _order_items_table_html(items: list[dict]) -> str:

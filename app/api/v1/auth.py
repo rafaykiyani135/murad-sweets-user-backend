@@ -17,6 +17,7 @@ from app.models.admin_user import AdminUser
 from app.core import security
 from app.core.config import settings
 from app.core.security import AUTH_COOKIE_NAME
+from app.services.notifications import send_email_notification
 
 router = APIRouter()
 
@@ -155,18 +156,15 @@ async def forgot_password(payload: ForgotPasswordRequest, db: AsyncSession = Dep
     result = await db.execute(select(AdminUser).where(AdminUser.email == payload.email))
     admin = result.scalar_one_or_none()
 
+    response: dict = {
+        "success": True,
+        "message": "If that email is registered, a reset link has been sent.",
+    }
+
     if admin and admin.is_active:
         reset_token = security.create_password_reset_token(admin.email)
         reset_link = f"{settings.FRONTEND_ORIGIN}/reset-password?token={reset_token}"
-
-        try:
-            import resend
-            resend.api_key = settings.RESEND_API_KEY
-            resend.Emails.send({
-                "from": settings.EMAIL_FROM,
-                "to": [admin.email],
-                "subject": "Murad Sweets — Password Reset",
-                "html": f"""
+        html = f"""
                 <div style="font-family: 'Lato', sans-serif; max-width: 500px; margin: 0 auto; padding: 40px 20px;">
                     <h2 style="color: #4A0F17; font-family: serif;">Murad Sweets</h2>
                     <p style="color: #8A5A2B;">You requested a password reset for your admin account.</p>
@@ -176,14 +174,28 @@ async def forgot_password(payload: ForgotPasswordRequest, db: AsyncSession = Dep
                     </a>
                     <p style="color: #8A5A2B; font-size: 13px;">If you did not request this, you can safely ignore this email.</p>
                 </div>
-                """,
-            })
-        except Exception:
-            # Log but don't expose email delivery failures
-            pass
+                """
+        sent = send_email_notification(
+            admin.email,
+            "Murad Sweets — Password Reset",
+            html,
+        )
+        if not sent:
+            print(f"Password reset email failed for {admin.email}. Reset link: {reset_link}")
 
-    # Always return success to prevent email enumeration
-    return {"success": True, "message": "If that email is registered, a reset link has been sent."}
+        # Local/dev only: Resend's onboarding sender can only deliver to the
+        # verified account inbox, so expose the link so the workflow is usable.
+        if settings.APP_ENV != "production":
+            response["dev_reset_link"] = reset_link
+            if not sent:
+                response["message"] = (
+                    "The reset email could not be delivered. Use the development "
+                    "reset link below (Resend sandbox can only send to the verified account email)."
+                )
+            else:
+                print(f"Password reset link for {admin.email}: {reset_link}")
+
+    return response
 
 
 @router.post("/update-password")

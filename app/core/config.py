@@ -1,6 +1,6 @@
 import os
 from typing import List
-from pydantic import AnyHttpUrl, Field, validator
+from pydantic import AnyHttpUrl, Field, SecretStr, validator
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
@@ -26,6 +26,26 @@ class Settings(BaseSettings):
     # Stripe Settings
     STRIPE_SECRET_KEY: str = Field(default="")
     STRIPE_WEBHOOK_SECRET: str = Field(default="")
+
+    # Supabase Storage (product image migration / storage)
+    SUPABASE_URL: str = Field(
+        default="",
+        description=(
+            "Supabase project URL, e.g. https://<project-ref>.supabase.co. "
+            "Used by scripts/migrate_images_to_supabase.py."
+        ),
+    )
+    SUPABASE_SERVICE_ROLE_KEY: SecretStr = Field(
+        default=SecretStr(""),
+        description=(
+            "Supabase service_role key (server-side only). Required for the image "
+            "migration script. Never commit, log, or expose this value."
+        ),
+    )
+    SUPABASE_STORAGE_BUCKET: str = Field(
+        default="product-images",
+        description="Supabase Storage bucket that holds product images.",
+    )
 
     @property
     def cors_origins_list(self) -> List[str]:
