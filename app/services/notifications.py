@@ -33,13 +33,62 @@ def send_email_notification(to_email: str, subject: str, html_content: str) -> b
         return False
 
 
+def _format_selections_html(selections) -> str:
+    """Format item selections/options (dict, list, or str) as a subtle HTML sub-line."""
+    if not selections:
+        return ""
+
+    if isinstance(selections, dict) and "selectedItems" in selections:
+        selections = selections["selectedItems"]
+
+    if isinstance(selections, dict):
+        parts = [f"{k}: {v}" for k, v in selections.items() if v is not None and v != ""]
+    elif isinstance(selections, list):
+        counts: dict[str, int] = {}
+        order: list[str] = []
+        plain_parts: list[str] = []
+        for entry in selections:
+            if isinstance(entry, dict):
+                name = entry.get("name") or entry.get("label") or entry.get("item") or ""
+                qty = entry.get("quantity") or entry.get("qty") or 1
+                if name:
+                    if name not in counts:
+                        counts[name] = 0
+                        order.append(name)
+                    counts[name] += int(qty)
+                else:
+                    plain_parts.append(", ".join(f"{k}: {v}" for k, v in entry.items()))
+            else:
+                plain_parts.append(str(entry))
+        parts = [f"{name} × {counts[name]}" for name in order] + plain_parts
+    else:
+        parts = [str(selections)]
+
+    if not parts:
+        return ""
+    joined = ", ".join(parts)
+    return f"<div style='font-size: 12px; color: #666; margin-top: 4px;'>Options: {joined}</div>"
+
+
+def _format_payment_method(payment_method: Optional[str]) -> str:
+    if not payment_method:
+        return "Not specified"
+    mapping = {
+        "card": "Online (Card)",
+        "online": "Online (Card)",
+        "cod": "Cash on Delivery",
+        "cash": "Cash on Delivery / Pickup",
+    }
+    return mapping.get(payment_method.lower(), payment_method.replace("_", " ").title())
+
+
 def _order_items_table_html(items: list[dict]) -> str:
     if not items:
         return ""
 
     rows = "".join(
         f"<tr>"
-        f"<td style='padding: 8px; border-bottom: 1px solid #eee;'>{item['name']}</td>"
+        f"<td style='padding: 8px; border-bottom: 1px solid #eee;'>{item['name']}{_format_selections_html(item.get('selections'))}</td>"
         f"<td style='padding: 8px; border-bottom: 1px solid #eee; text-align: center;'>{item['quantity']}</td>"
         f"<td style='padding: 8px; border-bottom: 1px solid #eee; text-align: right;'>${item['line_total']:.2f}</td>"
         f"</tr>"
@@ -112,11 +161,20 @@ def send_order_confirmation_emails(
     items: Optional[list[dict]] = None,
     customer_phone: Optional[str] = None,
     delivery_address: Optional[str] = None,
+    payment_method: Optional[str] = None,
+    payment_status: Optional[str] = None,
 ) -> None:
     """Send order confirmation emails to the customer and the store owner."""
     total_dollars = total_cents / 100.0
     items_html = _order_items_table_html(items or [])
     phone_line = f"<li>Phone: {customer_phone}</li>" if customer_phone else ""
+    address_line = (
+        f"<li>Delivery Address: {delivery_address}</li>"
+        if fulfillment_type == "delivery" and delivery_address
+        else ""
+    )
+    payment_label = _format_payment_method(payment_method)
+    payment_status_label = payment_status.capitalize() if payment_status else "Pending"
 
     customer_subject = f"Order Received - {order_number} | Murad Sweets"
     customer_html = f"""
@@ -126,9 +184,11 @@ def send_order_confirmation_emails(
         <p>We have received your order <strong>{order_number}</strong> and are reviewing the details.</p>
         <p><strong>Order Summary:</strong></p>
         <ul>
-          <li>Fulfillment: {delivery_address if fulfillment_type == 'delivery' and delivery_address else fulfillment_type.capitalize()}</li>
+          <li>Fulfillment: {fulfillment_type.capitalize()}</li>
+          {address_line}
           <li>Scheduled Date: {scheduled_date}</li>
           <li>Scheduled Time Slot: {scheduled_slot}</li>
+          <li>Payment Method: {payment_label} ({payment_status_label})</li>
           <li>Total Amount: ${total_dollars:.2f}</li>
         </ul>
         {items_html}
@@ -150,10 +210,12 @@ def send_order_confirmation_emails(
           <li>Email: {customer_email}</li>
           {phone_line}
         </ul>
-        <p><strong>Fulfillment Details:</strong></p>
+        <p><strong>Fulfillment &amp; Payment Details:</strong></p>
         <ul>
-          <li>Type: {delivery_address if fulfillment_type == 'delivery' and delivery_address else fulfillment_type.capitalize()}</li>
+          <li>Type: {fulfillment_type.capitalize()}</li>
+          {address_line}
           <li>Scheduled: {scheduled_date} ({scheduled_slot})</li>
+          <li>Payment Method: {payment_label} ({payment_status_label})</li>
           <li>Total: ${total_dollars:.2f}</li>
         </ul>
         {items_html}

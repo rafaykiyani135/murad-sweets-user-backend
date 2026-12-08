@@ -210,11 +210,14 @@ async def create_order(payload: OrderCreate, request: Request, db: AsyncSession 
         scheduled_slot=payload.slot,
         customer_phone=payload.phone,
         delivery_address=f"{payload.street}, {payload.city}, {payload.state} {payload.zip}" if payload.street else None,
+        payment_method=order.payment_method,
+        payment_status=order.payment_status,
         items=[
             {
                 "name": item.name_snapshot,
                 "quantity": item.quantity,
                 "line_total": item.line_total_cents / 100.0,
+                "selections": item.selections,
             }
             for item in order_detail.items
         ],
