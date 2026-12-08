@@ -82,8 +82,8 @@ def _format_payment_method(payment_method: Optional[str]) -> str:
     return mapping.get(payment_method.lower(), payment_method.replace("_", " ").title())
 
 
-def _order_items_table_html(items: list[dict]) -> str:
-    if not items:
+def _order_items_table_html(items: list[dict], delivery_fee_cents: int = 0) -> str:
+    if not items and delivery_fee_cents <= 0:
         return ""
 
     rows = "".join(
@@ -94,6 +94,14 @@ def _order_items_table_html(items: list[dict]) -> str:
         f"</tr>"
         for item in items
     )
+    if delivery_fee_cents > 0:
+        rows += (
+            f"<tr>"
+            f"<td style='padding: 8px; border-bottom: 1px solid #eee;'>Delivery Fee</td>"
+            f"<td style='padding: 8px; border-bottom: 1px solid #eee; text-align: center;'>-</td>"
+            f"<td style='padding: 8px; border-bottom: 1px solid #eee; text-align: right;'>${delivery_fee_cents / 100.0:.2f}</td>"
+            f"</tr>"
+        )
     return f"""
     <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
       <thead>
@@ -163,10 +171,11 @@ def send_order_confirmation_emails(
     delivery_address: Optional[str] = None,
     payment_method: Optional[str] = None,
     payment_status: Optional[str] = None,
+    delivery_fee_cents: int = 0,
 ) -> None:
     """Send order confirmation emails to the customer and the store owner."""
     total_dollars = total_cents / 100.0
-    items_html = _order_items_table_html(items or [])
+    items_html = _order_items_table_html(items or [], delivery_fee_cents=delivery_fee_cents)
     phone_line = f"<li>Phone: {customer_phone}</li>" if customer_phone else ""
     address_line = (
         f"<li>Delivery Address: {delivery_address}</li>"

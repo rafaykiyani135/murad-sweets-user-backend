@@ -212,6 +212,7 @@ async def create_order(payload: OrderCreate, request: Request, db: AsyncSession 
         delivery_address=f"{payload.street}, {payload.city}, {payload.state} {payload.zip}" if payload.street else None,
         payment_method=order.payment_method,
         payment_status=order.payment_status,
+        delivery_fee_cents=order.delivery_fee_cents,
         items=[
             {
                 "name": item.name_snapshot,
