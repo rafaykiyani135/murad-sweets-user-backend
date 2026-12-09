@@ -11,11 +11,17 @@ except ImportError:
 from app.core.config import settings
 
 # Create database engine
+_connect_args = (
+    {"statement_cache_size": 0}
+    if settings.async_database_url.startswith("postgresql")
+    else {}
+)
+
 engine = create_async_engine(
     settings.async_database_url,
     echo=False,
     future=True,
-    connect_args={"statement_cache_size": 0},
+    connect_args=_connect_args,
 )
 
 if _use_new_sessionmaker:
